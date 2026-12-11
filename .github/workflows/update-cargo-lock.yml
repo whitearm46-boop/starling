@@ -1,0 +1,27 @@
+name: update-cargo-lock
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-lock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Regenerate Cargo.lock
+        run: cargo metadata --format-version 1 > /dev/null
+      - name: Commit and push Cargo.lock
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet Cargo.lock; then
+            echo "Cargo.lock is already up to date"
+          else
+            git add Cargo.lock
+            git commit -m "Update Cargo.lock"
+            git push
+          fi
