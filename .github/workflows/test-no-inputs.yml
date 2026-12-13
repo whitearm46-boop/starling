@@ -1,0 +1,10 @@
+name: Test No Inputs V2
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "no inputs dispatch works v2"
