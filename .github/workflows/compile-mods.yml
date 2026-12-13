@@ -1,11 +1,18 @@
-name: Compile All Mods
+name: Compile Native Mods
 
 on:
   workflow_dispatch:
-
-env:
-  MODS_DIR: sunrise-native-mods
-  GAME_COMMIT: 8eb271b31629aa7941618596b70ca93fc576fcb5
+    inputs:
+      mods_dir:
+        description: Pasta com mods .smod para compilar
+        type: string
+        required: false
+        default: sunrise-native-mods
+      game_commit:
+        description: Commit do Sunrise para compilar contra
+        type: string
+        required: false
+        default: 8eb271b31629aa7941618596b70ca93fc576fcb5
 
 jobs:
   build:
@@ -30,13 +37,14 @@ jobs:
 
       - name: Download Sunrise source
         run: |
+          GAME_COMMIT="${{ github.event.inputs.game_commit || '8eb271b31629aa7941618596b70ca93fc576fcb5' }}"
           wget -q https://github.com/starling-client/starling/archive/${GAME_COMMIT}.tar.gz -O /tmp/sunrise.tar.gz
           mkdir -p /tmp/sunrise && tar -xzf /tmp/sunrise.tar.gz -C /tmp/sunrise --strip-components=1
           echo "SUNRISE_SOURCE=/tmp/sunrise" >> $GITHUB_ENV
 
       - name: Build all mods
         run: |
-          MODS_DIR="${{ env.MODS_DIR }}"
+          MODS_DIR="${{ github.event.inputs.mods_dir || 'sunrise-native-mods' }}"
           SUNRISE_SOURCE="${{ env.SUNRISE_SOURCE }}"
           NDK_HOME="/tmp/android-ndk-r27b"
           BUILD_DIR="/tmp/mods-build"
@@ -77,6 +85,6 @@ EOF
 
       - uses: actions/upload-artifact@v4
         with:
-          name: native-mods-${{ env.GAME_COMMIT }}
+          name: native-mods-${{ github.event.inputs.game_commit || '8eb271b3' }}
           path: /tmp/mods-build/*.so
           retention-days: 7
