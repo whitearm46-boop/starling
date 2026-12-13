@@ -1,0 +1,110 @@
+name: Build Native Mods
+
+on:
+  workflow_dispatch:
+    inputs:
+      mods_dir:
+        description: Pasta com os mods .smod para compilar
+        default: sunrise-native-mods
+        required: false
+      game_commit:
+        description: Commit do Sunrise para compilar contra
+        default: 8eb271b31629aa7941618596b70ca93fc576fcb5
+        required: false
+
+env:
+  MODS_DIR: ${{ github.event.inputs.mods_dir || 'sunrise-native-mods' }}
+  GAME_COMMIT: ${{ github.event.inputs.game_commit || '8eb271b31629aa7941618596b70ca93fc576fcb5' }}
+
+jobs:
+  build-mods:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-linux-android
+
+      - name: Install Android NDK
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y wget unzip cmake make clang
+          wget -q https://dl.google.com/android/repository/android-ndk-r27b-linux.zip -O /tmp/ndk.zip
+          unzip -q /tmp/ndk.zip -d /tmp/
+          export ANDROID_NDK_HOME=/tmp/android-ndk-r27b
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> $GITHUB_ENV
+          echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang" >> $GITHUB_ENV
+
+      - name: Install cargo-sunrise-mod
+        run: |
+          cargo install cargo-sunrise-mod --locked
+
+      - name: Download Sunrise source (commit ${{ env.GAME_COMMIT }})
+        run: |
+          wget -q https://github.com/starling-client/starling/archive/${{ env.GAME_COMMIT }}.tar.gz -O /tmp/sunrise.tar.gz
+          mkdir -p /tmp/sunrise
+          tar -xzf /tmp/sunrise.tar.gz -C /tmp/sunrise --strip-components=1
+          echo "SUNRISE_SOURCE=/tmp/sunrise" >> $GITHUB_ENV
+
+      - name: List mods to build
+        run: |
+          echo "Mods found in ${{ env.MODS_DIR }}:"
+          ls -1 ${{ env.MODS_DIR }}/*.smod 2>/dev/null || echo "No .smod files found"
+          ls -1 ${{ env.MODS_DIR }}/*.hnmod 2>/dev/null || true
+
+      - name: Build each native mod
+        id: build_mods
+        run: |
+          MODS_DIR="${{ env.MODS_DIR }}"
+          SUNRISE_SOURCE="${{ env.SUNRISE_SOURCE }}"
+          GAME_COMMIT="${{ env.GAME_COMMIT }}"
+          BUILD_DIR="/tmp/mods-build"
+          rm -rf "$BUILD_DIR"
+          mkdir -p "$BUILD_DIR"
+
+          for mod_file in "$MODS_DIR"/*.smod; do
+            [ -f "$mod_file" ] || continue
+            mod_name=$(basename "$mod_file" .smod)
+            echo "Building $mod_name..."
+
+            mod_tmp=$(mktemp -d)
+            unzip -q "$mod_file" -d "$mod_tmp"
+
+            # Copy mod to build directory
+            mod_build_dir="$BUILD_DIR/$mod_name"
+            cp -r "$mod_tmp" "$mod_build_dir"
+            rm -rf "$mod_tmp"
+
+            # Set sunrise source path in manifest if needed
+            cd "$mod_build_dir"
+            cargo sunrise-mod build \
+              --sunrise "$GAME_COMMIT" \
+              --target aarch64-linux-android \
+              --release 2>&1 | tail -20
+
+            if [ -d "target/aarch64-linux-android/release" ]; then
+              cp target/aarch64-linux-android/release/*.so "$BUILD_DIR/${mod_name}.so" 2>/dev/null && echo "✓ $mod_name built"
+            else
+              echo "✗ $mod_name failed"
+            fi
+            cd "$GITHUB_WORKSPACE"
+          done
+
+          echo "build_dir=$BUILD_DIR" >> $GITHUB_OUTPUT
+
+      - name: Upload built mods as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-mods-${{ env.GAME_COMMIT }}
+          path: /tmp/mods-build/*.so
+          retention-days: 7
+
+      - name: Summary
+        run: |
+          echo "Build complete. Artifacts: native-mods-${{ env.GAME_COMMIT }}"
+          ls -la /tmp/mods-build/*.so 2>/dev/null || echo "No .so files built"
