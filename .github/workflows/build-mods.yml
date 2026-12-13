@@ -40,11 +40,7 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> $GITHUB_ENV
           echo "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang" >> $GITHUB_ENV
 
-      - name: Install cargo-sunrise-mod
-        run: |
-          cargo install cargo-sunrise-mod --locked
-
-      - name: Download Sunrise source (commit ${{ env.GAME_COMMIT }})
+      - name: Download Sunrise source
         run: |
           wget -q https://github.com/starling-client/starling/archive/${{ env.GAME_COMMIT }}.tar.gz -O /tmp/sunrise.tar.gz
           mkdir -p /tmp/sunrise
@@ -55,7 +51,6 @@ jobs:
         run: |
           echo "Mods found in ${{ env.MODS_DIR }}:"
           ls -1 ${{ env.MODS_DIR }}/*.smod 2>/dev/null || echo "No .smod files found"
-          ls -1 ${{ env.MODS_DIR }}/*.hnmod 2>/dev/null || true
 
       - name: Build each native mod
         id: build_mods
@@ -70,28 +65,49 @@ jobs:
           for mod_file in "$MODS_DIR"/*.smod; do
             [ -f "$mod_file" ] || continue
             mod_name=$(basename "$mod_file" .smod)
+            echo "=========================================="
             echo "Building $mod_name..."
+            echo "=========================================="
 
             mod_tmp=$(mktemp -d)
             unzip -q "$mod_file" -d "$mod_tmp"
 
-            # Copy mod to build directory
             mod_build_dir="$BUILD_DIR/$mod_name"
             cp -r "$mod_tmp" "$mod_build_dir"
             rm -rf "$mod_tmp"
 
-            # Set sunrise source path in manifest if needed
             cd "$mod_build_dir"
-            cargo sunrise-mod build \
-              --sunrise "$GAME_COMMIT" \
-              --target aarch64-linux-android \
-              --release 2>&1 | tail -20
 
-            if [ -d "target/aarch64-linux-android/release" ]; then
-              cp target/aarch64-linux-android/release/*.so "$BUILD_DIR/${mod_name}.so" 2>/dev/null && echo "✓ $mod_name built"
+            # Configure cargo to use local Sunrise source
+            mkdir -p .cargo
+            cat > .cargo/config.toml << CARGOEOF
+[source.crates-io]
+replace-with = "sunrise-local"
+
+[source.sunrise-local]
+directory = "${SUNRISE_SOURCE}"
+
+[target.aarch64-linux-android]
+linker = "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang"
+CARGOEOF
+
+            # Set linker
+            export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android34-clang"
+
+            # Build
+            cargo build --release --target aarch64-linux-android 2>&1 | tail -30
+
+            if [ -f "target/aarch64-linux-android/release/lib${mod_name}.so" ]; then
+              cp "target/aarch64-linux-android/release/lib${mod_name}.so" "$BUILD_DIR/${mod_name}.so"
+              echo "✓ $mod_name built"
+            elif [ -f "target/aarch64-linux-android/release/${mod_name}.so" ]; then
+              cp "target/aarch64-linux-android/release/${mod_name}.so" "$BUILD_DIR/${mod_name}.so"
+              echo "✓ $mod_name built"
             else
-              echo "✗ $mod_name failed"
+              echo "✗ $mod_name failed - no .so found"
+              ls target/aarch64-linux-android/release/*.so 2>/dev/null || echo "  no .so files in target"
             fi
+
             cd "$GITHUB_WORKSPACE"
           done
 
@@ -107,4 +123,6 @@ jobs:
       - name: Summary
         run: |
           echo "Build complete. Artifacts: native-mods-${{ env.GAME_COMMIT }}"
+          count=$(ls -1 /tmp/mods-build/*.so 2>/dev/null | wc -l)
+          echo "Total mods built: $count"
           ls -la /tmp/mods-build/*.so 2>/dev/null || echo "No .so files built"
