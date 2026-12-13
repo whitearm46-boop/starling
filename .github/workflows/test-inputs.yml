@@ -1,0 +1,15 @@
+name: Test Inputs Dispatch
+
+on:
+  workflow_dispatch:
+    inputs:
+      mods_dir:
+        description: Pasta com mods .smod
+        default: sunrise-native-mods
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Inputs dispatch works: ${{ github.event.inputs.mods_dir }}"
