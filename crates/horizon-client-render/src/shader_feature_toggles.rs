@@ -18,6 +18,7 @@ pub struct ShaderFeatureToggles {
     pub materials_fast_pbr_sss_rim: bool,
     pub binary_shader_cache: bool,
     pub gpu_extension_autobench: bool,
+    pub astc_atlas_compression: bool,
 }
 
 impl Default for ShaderFeatureToggles {
@@ -34,6 +35,7 @@ impl Default for ShaderFeatureToggles {
             materials_fast_pbr_sss_rim: true,
             binary_shader_cache: true,
             gpu_extension_autobench: true,
+            astc_atlas_compression: false,
         }
     }
 }
@@ -49,6 +51,7 @@ pub static ATMOSPHERE_FAST_RAYLEIGH_MIE: AtomicBool = AtomicBool::new(true);
 pub static MATERIALS_FAST_PBR_SSS_RIM: AtomicBool = AtomicBool::new(true);
 pub static BINARY_SHADER_CACHE: AtomicBool = AtomicBool::new(true);
 pub static USE_GPU_EXTENSION_PATH: AtomicBool = AtomicBool::new(false);
+pub static ASTC_ATLAS_COMPRESSION: AtomicBool = AtomicBool::new(false);
 
 impl ShaderFeatureToggles {
     /// Lê o estado atual dos toggles em runtime.
@@ -65,6 +68,7 @@ impl ShaderFeatureToggles {
             materials_fast_pbr_sss_rim: MATERIALS_FAST_PBR_SSS_RIM.load(Ordering::Relaxed),
             binary_shader_cache: BINARY_SHADER_CACHE.load(Ordering::Relaxed),
             gpu_extension_autobench: USE_GPU_EXTENSION_PATH.load(Ordering::Relaxed),
+            astc_atlas_compression: ASTC_ATLAS_COMPRESSION.load(Ordering::Relaxed),
         }
     }
 
