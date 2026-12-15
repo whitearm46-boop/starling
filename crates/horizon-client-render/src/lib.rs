@@ -60,6 +60,7 @@ pub mod gfx;
 pub mod gpu_drivers;
 pub mod gpu_extension_bench;
 pub mod shader_feature_toggles;
+pub mod shader_pipeline_cache;
 pub mod graphics;
 pub mod graphics_style;
 pub mod graphics_ui;
